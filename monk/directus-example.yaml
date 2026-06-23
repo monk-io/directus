@@ -1,0 +1,142 @@
+namespace: directus
+
+postgres-example:
+  defines: runnable
+  inherits: postgresql/db
+
+  metadata:
+    name: "Directus Example PostgreSQL"
+    description: "PostgreSQL backing service for the reusable Directus component example."
+    tags: "directus, postgresql, example"
+
+  variables:
+    db_name:
+      type: string
+      value: <- $global-db-name default("directus")
+      env: POSTGRES_DB
+      description: "PostgreSQL database created for the Directus example."
+    db_user:
+      type: string
+      value: <- $global-db-user default("directus")
+      env: POSTGRES_USER
+      description: "PostgreSQL user created for the Directus example."
+    db_pass:
+      type: string
+      value: <- $global-db-password
+      env: POSTGRES_PASSWORD
+      description: "Sensitive PostgreSQL password shared with the Directus example through the group variable."
+    version:
+      type: string
+      value: "15"
+      description: "PostgreSQL image tag."
+
+  checks:
+    readiness:
+      code: 'tcp-check-service("directus/postgres-example", "postgres")'
+      period: 10
+      initialDelay: 10
+      attempts: 30
+
+  services:
+    postgres:
+      container: postgres
+      port: 5432
+      protocol: tcp
+      publish: false
+      description: "Internal PostgreSQL service used by Directus."
+
+directus-example:
+  defines: runnable
+  inherits: directus/directus
+
+  metadata:
+    name: "Directus Component Example"
+    description: "Directus component inherited from the base template and wired to a concrete PostgreSQL service."
+    tags: "directus, example, postgresql"
+
+  variables:
+    db-name:
+      type: string
+      value: <- $global-db-name default("directus")
+      env: DB_DATABASE
+      description: "Database name read from the example group configuration."
+    db-user:
+      type: string
+      value: <- $global-db-user default("directus")
+      env: DB_USER
+      description: "Database user read from the example group configuration."
+    db-password:
+      type: string
+      value: <- $global-db-password
+      env: DB_PASSWORD
+      description: "Sensitive database password read from the example group configuration."
+    db-host:
+      type: string
+      value: <- connection-hostname("database")
+      env: DB_HOST
+      description: "Database hostname read from the example PostgreSQL connection."
+    db-port:
+      type: int
+      value: <- connection-port("database")
+      env: DB_PORT
+      description: "Database port read from the example PostgreSQL connection."
+    directus-key:
+      type: string
+      value: <- $global-directus-key
+      env: KEY
+      description: "Sensitive Directus key read from the example group configuration."
+    directus-secret:
+      type: string
+      value: <- $global-directus-secret
+      env: SECRET
+      description: "Sensitive Directus secret read from the example group configuration."
+    public-url:
+      type: string
+      value: "/"
+      env: PUBLIC_URL
+      description: "Public URL for the component example; the example is verified by internal readiness."
+
+  connections:
+    database:
+      target: directus/postgres-example
+      service: postgres
+      description: "PostgreSQL connection for the Directus component example."
+
+example:
+  defines: group
+
+  metadata:
+    name: "Directus Component Example"
+    description: "Example composition that proves the reusable Directus component works with a concrete PostgreSQL backing service."
+    tags: "directus, example, postgresql"
+
+  variables:
+    global-db-name:
+      type: string
+      value: "directus"
+      description: "Database name shared by the example Postgres and Directus runnables."
+    global-db-user:
+      type: string
+      value: "directus"
+      description: "Database user shared by the example Postgres and Directus runnables."
+    global-db-password:
+      type: string
+      value: <- secret("directus-example-db-password") random-uuid default
+      description: "Sensitive database password. Set the directus-example-db-password secret when inheriting for stable deployments."
+    global-directus-key:
+      type: string
+      value: <- secret("directus-example-key") random-uuid default
+      description: "Sensitive Directus key. Set the directus-example-key secret when inheriting for stable deployments."
+    global-directus-secret:
+      type: string
+      value: <- secret("directus-example-secret") random-uuid default
+      description: "Sensitive Directus secret. Set the directus-example-secret secret when inheriting for stable deployments."
+
+  permitted-secrets:
+    directus-example-db-password: true
+    directus-example-key: true
+    directus-example-secret: true
+
+  members:
+    - directus/postgres-example
+    - directus/directus-example

@@ -1,0 +1,5 @@
+LOAD monk/directus.yaml
+LOAD monk/directus-example.yaml
+LOAD monk/directus-stack.yaml
+
+ENTRY directus/stack-local
