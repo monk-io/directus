@@ -1,0 +1,134 @@
+namespace: directus
+
+directus:
+  defines: runnable
+
+  metadata:
+    name: "Directus"
+    description: "Reusable Directus backend component. Requires a SQL database connection; this template is intended to be inherited and wired to a backing database such as the self-hosted Monk postgresql/db package or a hosted Postgres package such as Neon."
+    tags: "directus, cms, api, backend, headless-cms"
+    website: "https://directus.io"
+    source: "https://github.com/directus/directus"
+
+  variables:
+    directus-image-tag:
+      type: string
+      value: "latest"
+      description: "Public directus/directus image tag to run."
+    host:
+      type: string
+      value: "0.0.0.0"
+      env: HOST
+      description: "Network interface Directus binds inside the container."
+    port:
+      type: int
+      value: 8055
+      env: PORT
+      description: "Internal Directus HTTP port."
+    public-url:
+      type: string
+      value: "/"
+      env: PUBLIC_URL
+      description: "Public URL Directus uses for redirects and generated links; inheriting templates should set this to their exposed URL."
+    log-level:
+      type: string
+      value: "info"
+      env: LOG_LEVEL
+      description: "Directus log level."
+    project-name:
+      type: string
+      value: "Directus"
+      env: PROJECT_NAME
+      description: "Display name initialized in Directus settings."
+    healthcheck-enabled:
+      type: bool
+      value: true
+      env: HEALTHCHECK_ENABLED
+      description: "Enables the Directus /server/health endpoint used by Monk readiness checks."
+    db-client:
+      type: string
+      value: "pg"
+      env: DB_CLIENT
+      description: "Directus database client. The provided examples use PostgreSQL."
+    db-host:
+      type: string
+      value: ""
+      env: DB_HOST
+      description: "Database hostname. Inheriting templates should read this from a Monk database connection."
+    db-port:
+      type: int
+      value: 5432
+      env: DB_PORT
+      description: "Database port. Inheriting templates should read this from a Monk database connection."
+    db-name:
+      type: string
+      value: "directus"
+      env: DB_DATABASE
+      description: "Database name used by Directus."
+    db-user:
+      type: string
+      value: "directus"
+      env: DB_USER
+      description: "Database user used by Directus."
+    db-password:
+      type: string
+      value: <- secret("directus-db-password") random-uuid default
+      env: DB_PASSWORD
+      description: "Sensitive database password. Set the directus-db-password secret when inheriting for persistent production deployments."
+    directus-key:
+      type: string
+      value: <- secret("directus-key") random-uuid default
+      env: KEY
+      description: "Sensitive Directus key. Set the directus-key secret when inheriting for persistent production deployments."
+    directus-secret:
+      type: string
+      value: <- secret("directus-secret") random-uuid default
+      env: SECRET
+      description: "Sensitive Directus token/session secret. Set the directus-secret secret when inheriting for persistent production deployments."
+    admin-email:
+      type: string
+      value: ""
+      env: ADMIN_EMAIL
+      description: "Optional first admin email. Leave empty to use Directus onboarding instead of creating a default admin."
+    admin-password:
+      type: string
+      value: <- secret("directus-admin-password") "" default
+      env: ADMIN_PASSWORD
+      description: "Sensitive optional first admin password. Set the directus-admin-password secret when inheriting if automatic admin creation is required."
+    health-url:
+      type: string
+      value: <- `http://localhost:${port}/server/health`
+      description: "Internal URL used by Monk to verify Directus readiness."
+
+  containers:
+    directus:
+      image: directus/directus
+      image-tag: <- $directus-image-tag
+      paths:
+        - <- `${volume-path}/uploads:/directus/uploads`
+        - <- `${volume-path}/extensions:/directus/extensions`
+      restart: "unless-stopped"
+      logs:
+        quota: "100M"
+        count: 5
+
+  services:
+    http:
+      container: directus
+      port: <- $port
+      protocol: tcp
+      publish: false
+      description: "Directus HTTP API and admin app service."
+
+  checks:
+    readiness:
+      code: 'http-get($health-url) "" equal? not'
+      period: 10
+      initialDelay: 20
+      attempts: 30
+
+  permitted-secrets:
+    directus-db-password: true
+    directus-key: true
+    directus-secret: true
+    directus-admin-password: true

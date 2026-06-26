@@ -1,0 +1,315 @@
+namespace: directus
+
+postgres-stack:
+  defines: runnable
+  inherits: postgresql/db
+
+  metadata:
+    name: "Directus Stack PostgreSQL"
+    description: "Production-oriented PostgreSQL backing service for the Directus standalone stack."
+    tags: "directus, postgresql, stack"
+
+  variables:
+    db_name:
+      type: string
+      value: <- $global-db-name default("directus")
+      env: POSTGRES_DB
+      description: "PostgreSQL database created for the Directus stack."
+    db_user:
+      type: string
+      value: <- $global-db-user default("directus")
+      env: POSTGRES_USER
+      description: "PostgreSQL user created for the Directus stack."
+    db_pass:
+      type: string
+      value: <- $global-db-password
+      env: POSTGRES_PASSWORD
+      description: "Sensitive PostgreSQL password shared with Directus through the stack group variable."
+    version:
+      type: string
+      value: "15"
+      description: "PostgreSQL image tag."
+
+  checks:
+    readiness:
+      code: 'tcp-check-service("directus/postgres-stack", "postgres")'
+      period: 10
+      initialDelay: 10
+      attempts: 30
+
+  services:
+    postgres:
+      container: postgres
+      port: 5432
+      protocol: tcp
+      publish: false
+      description: "Internal PostgreSQL service used by the Directus stack."
+
+directus-stack:
+  defines: runnable
+  inherits: directus/directus
+
+  metadata:
+    name: "Directus Stack"
+    description: "Production-oriented Directus runnable backed by PostgreSQL and exposed only through ingress."
+    tags: "directus, stack, cms, api"
+
+  variables:
+    db-name:
+      type: string
+      value: <- $global-db-name default("directus")
+      env: DB_DATABASE
+      description: "Database name read from the stack group configuration."
+    db-user:
+      type: string
+      value: <- $global-db-user default("directus")
+      env: DB_USER
+      description: "Database user read from the stack group configuration."
+    db-password:
+      type: string
+      value: <- $global-db-password
+      env: DB_PASSWORD
+      description: "Sensitive database password read from the stack group configuration."
+    db-host:
+      type: string
+      value: <- connection-hostname("database")
+      env: DB_HOST
+      description: "Database hostname read from the stack PostgreSQL connection."
+    db-port:
+      type: int
+      value: <- connection-port("database")
+      env: DB_PORT
+      description: "Database port read from the stack PostgreSQL connection."
+    directus-key:
+      type: string
+      value: <- $global-directus-key
+      env: KEY
+      description: "Sensitive Directus key read from the stack group configuration."
+    directus-secret:
+      type: string
+      value: <- $global-directus-secret
+      env: SECRET
+      description: "Sensitive Directus secret read from the stack group configuration."
+    public-url:
+      type: string
+      value: <- `https://${global-domain}`
+      env: PUBLIC_URL
+      description: "Production public URL derived from the stack ingress hostname."
+
+  connections:
+    database:
+      target: directus/postgres-stack
+      service: postgres
+      description: "PostgreSQL connection for the Directus standalone stack."
+
+  services:
+    http:
+      container: directus
+      port: 8055
+      protocol: tcp
+      publish: false
+      ingress-routes:
+        main:
+          path-prefix: /
+      description: "Directus HTTP API and admin app exposed through production ingress."
+
+stack:
+  defines: group
+
+  metadata:
+    name: "Directus Stack"
+    description: "Secure production-oriented Directus stack with PostgreSQL. It exposes Directus by ingress and keeps PostgreSQL private; set the referenced secrets when inheriting for persistent production deployments."
+    tags: "directus, stack, production, postgresql"
+
+  variables:
+    global-domain:
+      type: string
+      value: "directus.example.com"
+      description: "Production ingress hostname for Directus; override this when deploying."
+    global-db-name:
+      type: string
+      value: "directus"
+      description: "Database name shared by the production Postgres and Directus runnables."
+    global-db-user:
+      type: string
+      value: "directus"
+      description: "Database user shared by the production Postgres and Directus runnables."
+    global-db-password:
+      type: string
+      value: <- secret("directus-db-password") random-uuid default
+      description: "Sensitive database password. Set the directus-db-password secret when inheriting for stable production deployments."
+    global-directus-key:
+      type: string
+      value: <- secret("directus-key") random-uuid default
+      description: "Sensitive Directus key. Set the directus-key secret when inheriting for stable production deployments."
+    global-directus-secret:
+      type: string
+      value: <- secret("directus-secret") random-uuid default
+      description: "Sensitive Directus secret. Set the directus-secret secret when inheriting for stable production deployments."
+
+  permitted-secrets:
+    directus-db-password: true
+    directus-key: true
+    directus-secret: true
+
+  members:
+    - directus/postgres-stack
+    - directus/directus-stack
+
+postgres-local:
+  defines: runnable
+  inherits: postgresql/db
+
+  metadata:
+    name: "Directus Local PostgreSQL"
+    description: "Local verification PostgreSQL backing service for Directus."
+    tags: "directus, postgresql, local"
+
+  variables:
+    db_name:
+      type: string
+      value: <- $global-db-name default("directus")
+      env: POSTGRES_DB
+      description: "PostgreSQL database created for the local Directus flavor."
+    db_user:
+      type: string
+      value: <- $global-db-user default("directus")
+      env: POSTGRES_USER
+      description: "PostgreSQL user created for the local Directus flavor."
+    db_pass:
+      type: string
+      value: <- $global-db-password
+      env: POSTGRES_PASSWORD
+      description: "Sensitive PostgreSQL password shared with Directus through the local group variable."
+    version:
+      type: string
+      value: "15"
+      description: "PostgreSQL image tag."
+
+  checks:
+    readiness:
+      code: 'tcp-check-service("directus/postgres-local", "postgres")'
+      period: 10
+      initialDelay: 10
+      attempts: 30
+
+  services:
+    postgres:
+      container: postgres
+      port: 5432
+      protocol: tcp
+      publish: false
+      description: "Internal PostgreSQL service used by the local Directus flavor."
+
+directus-local:
+  defines: runnable
+  inherits: directus/directus
+
+  metadata:
+    name: "Directus Local"
+    description: "Local verification Directus runnable with a published host port and no ingress."
+    tags: "directus, local, verification"
+
+  variables:
+    db-name:
+      type: string
+      value: <- $global-db-name default("directus")
+      env: DB_DATABASE
+      description: "Database name read from the local group configuration."
+    db-user:
+      type: string
+      value: <- $global-db-user default("directus")
+      env: DB_USER
+      description: "Database user read from the local group configuration."
+    db-password:
+      type: string
+      value: <- $global-db-password
+      env: DB_PASSWORD
+      description: "Sensitive database password read from the local group configuration."
+    db-host:
+      type: string
+      value: <- connection-hostname("database")
+      env: DB_HOST
+      description: "Database hostname read from the local PostgreSQL connection."
+    db-port:
+      type: int
+      value: <- connection-port("database")
+      env: DB_PORT
+      description: "Database port read from the local PostgreSQL connection."
+    directus-key:
+      type: string
+      value: <- $global-directus-key
+      env: KEY
+      description: "Sensitive Directus key read from the local group configuration."
+    directus-secret:
+      type: string
+      value: <- $global-directus-secret
+      env: SECRET
+      description: "Sensitive Directus secret read from the local group configuration."
+    public-url:
+      type: string
+      value: <- `http://localhost:${global-http-port}`
+      env: PUBLIC_URL
+      description: "Local public URL used by Directus during local verification."
+
+  connections:
+    database:
+      target: directus/postgres-local
+      service: postgres
+      description: "PostgreSQL connection for the local Directus flavor."
+
+  services:
+    http:
+      container: directus
+      port: 8055
+      protocol: tcp
+      publish: true
+      host-port: <- $global-http-port
+      description: "Directus HTTP API and admin app published on the local host for verification."
+
+stack-local:
+  defines: group
+
+  metadata:
+    name: "Directus Local Stack"
+    description: "Local verification flavor of the Directus stack. It publishes Directus on a high host port and avoids ingress because ingress is production-only for this template."
+    tags: "directus, local, verification, postgresql"
+
+  variables:
+    global-http-port:
+      type: int
+      value: 18055
+      description: "Host port published by the local Directus HTTP service."
+    global-domain:
+      type: string
+      value: "localhost"
+      description: "Local hostname used only to derive PUBLIC_URL for local verification."
+    global-db-name:
+      type: string
+      value: "directus"
+      description: "Database name shared by the local Postgres and Directus runnables."
+    global-db-user:
+      type: string
+      value: "directus"
+      description: "Database user shared by the local Postgres and Directus runnables."
+    global-db-password:
+      type: string
+      value: <- secret("directus-local-db-password") random-uuid default
+      description: "Sensitive database password. Set the directus-local-db-password secret when inheriting for stable local deployments."
+    global-directus-key:
+      type: string
+      value: <- secret("directus-local-key") random-uuid default
+      description: "Sensitive Directus key. Set the directus-local-key secret when inheriting for stable local deployments."
+    global-directus-secret:
+      type: string
+      value: <- secret("directus-local-secret") random-uuid default
+      description: "Sensitive Directus secret. Set the directus-local-secret secret when inheriting for stable local deployments."
+
+  permitted-secrets:
+    directus-local-db-password: true
+    directus-local-key: true
+    directus-local-secret: true
+
+  members:
+    - directus/postgres-local
+    - directus/directus-local
