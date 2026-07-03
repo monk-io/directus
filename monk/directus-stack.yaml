@@ -263,6 +263,7 @@ directus-local:
       container: directus
       port: 8055
       protocol: tcp
+      publish: true
       host-port: <- $global-http-port
       description: "Directus HTTP API and admin app published on the local host for verification."
 
