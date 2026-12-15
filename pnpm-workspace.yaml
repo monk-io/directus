@@ -313,7 +313,7 @@ catalog:
   stylelint-use-logical: 2.1.3
   swagger-cli: 4.0.4
   tar: 7.5.8
-  tedious: 18.6.1
+  tedious: 20.4.1
   three: ^0.184.0
   tinymce: 6.8.6
   tmp: 0.2.6
